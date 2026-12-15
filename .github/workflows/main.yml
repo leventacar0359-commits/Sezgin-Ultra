@@ -1,4 +1,4 @@
-name: Andro Levo V9.7 Ultra Fix APK
+name: Andro Levo V10 Ultra Fix APK
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,7 @@ jobs:
           android {
             namespace = "com.androleve.auto"
             compileSdk = 34
-            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 16; versionName = "9.7 Ultra" }
+            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 17; versionName = "10.0 Ultra" }
             compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
             kotlinOptions { jvmTarget = "17" }
           }
@@ -49,7 +49,7 @@ jobs:
           put(base+'AndroidManifest.xml','''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
           <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
           <queries><package android:name="com.google.android.youtube"/><package android:name="com.google.android.apps.youtube.music"/><package android:name="com.google.android.apps.maps"/></queries>
-          <application android:label="Andro Levo V9 Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
+          <application android:label="Andro Levo V10 Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
           <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
           <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
           <activity android:name=".VideoPlayerActivity" android:exported="false"/>
@@ -280,22 +280,56 @@ jobs:
           import android.app.*
           import android.content.Intent
           import android.os.Bundle
+          import android.net.Uri
           import android.support.v4.media.*
           import android.support.v4.media.session.*
           import androidx.media.MediaBrowserServiceCompat
           import androidx.media3.common.*
           import androidx.media3.exoplayer.ExoPlayer
           class AndroLevoMediaService:MediaBrowserServiceCompat(){
-          private lateinit var session:MediaSessionCompat;private lateinit var player:ExoPlayer
-          private val station="https://icecast.radiofrance.fr/fip-hifi.aac"
-          override fun onCreate(){super.onCreate();player=ExoPlayer.Builder(this).build();player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);session=MediaSessionCompat(this,"AndroLevo");session.setCallback(object:MediaSessionCompat.Callback(){override fun onPlay(){if(player.mediaItemCount==0)play(station)else{foreground();player.play();state(true)}};override fun onPause(){player.pause();state(false)};override fun onStop(){player.stop();state(false);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()};override fun onPlayFromSearch(query:String?,extras:Bundle?){if(query.isNullOrBlank() || query.contains("FIP",true))play(station)};override fun onPlayFromMediaId(id:String?,extras:Bundle?){if(id=="radio")play(station)}});session.isActive=true;sessionToken=session.sessionToken;state(false)}
-          private fun state(playing:Boolean){session.setPlaybackState(PlaybackStateCompat.Builder().setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH).setState(if(playing)PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,0,if(playing)1f else 0f).build())}
-          private fun foreground(){val nm=getSystemService(NotificationManager::class.java);nm.createNotificationChannel(NotificationChannel("media","Medya",NotificationManager.IMPORTANCE_LOW));startForeground(1,Notification.Builder(this,"media").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Andro Levo Radyo").setOngoing(true).build())}
-          private fun play(url:String){if(!url.startsWith("https://"))return;foreground();player.setMediaItem(MediaItem.fromUri(url));player.prepare();player.play();session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_TITLE,"İnternet Radyosu").build());state(true)}
-          override fun onStartCommand(i:Intent?,f:Int,s:Int):Int{i?.getStringExtra("url")?.let{play(it)};return START_NOT_STICKY}
-          override fun onGetRoot(p:String,u:Int,h:Bundle?)=BrowserRoot("root",null)
-          override fun onLoadChildren(id:String,r:Result<MutableList<MediaBrowserCompat.MediaItem>>){r.sendResult(if(id=="root") mutableListOf(MediaBrowserCompat.MediaItem(MediaDescriptionCompat.Builder().setMediaId("radio").setTitle("FIP Radyo").build(),MediaBrowserCompat.MediaItem.FLAG_PLAYABLE))else mutableListOf())}
-          override fun onDestroy(){player.release();session.release();super.onDestroy()}}
+           private lateinit var session:MediaSessionCompat
+           private lateinit var player:ExoPlayer
+           private val fallback=Channel("FIP Radyo","https://icecast.radiofrance.fr/fip-hifi.aac","Radyo")
+           private var channels=listOf(fallback)
+           private var current=0
+           private var loading=false
+           private val waiting=mutableListOf<Result<MutableList<MediaBrowserCompat.MediaItem>>>()
+           private val main=android.os.Handler(android.os.Looper.getMainLooper())
+           private var closed=false
+           private fun id(c:Channel)=java.util.UUID.nameUUIDFromBytes(c.url.toByteArray()).toString()
+           private fun items()=channels.map{c->MediaBrowserCompat.MediaItem(MediaDescriptionCompat.Builder().setMediaId(id(c)).setTitle(c.title).setSubtitle("Canli radyo").apply{if(c.logo.startsWith("https://"))setIconUri(Uri.parse(c.logo))}.build(),MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)}.toMutableList()
+           private fun refresh(done:()->Unit){
+            if(loading){main.postDelayed({if(!closed)refresh(done)},300);return}
+            loading=true
+            Thread{
+             val cache=getSharedPreferences("catalog",0)
+             val old=cache.getString("radio","").orEmpty()
+             val raw=if(old.isNotBlank()&&System.currentTimeMillis()-cache.getLong("radio_time",0)<86400000L)old else runCatching{java.net.URL("https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/TR?hidebroken=true&limit=1000").openConnection().apply{connectTimeout=8000;readTimeout=10000}.getInputStream().bufferedReader().use{it.readText()}.also{org.json.JSONArray(it);cache.edit().putString("radio",it).putLong("radio_time",System.currentTimeMillis()).apply()}}.getOrDefault(old)
+             val list=runCatching{val arr=org.json.JSONArray(raw);(0 until arr.length()).map{val o=arr.getJSONObject(it);Channel(o.optString("name"),o.optString("url_resolved"),"Radyo",o.optString("favicon"))}}.getOrDefault(emptyList())+M3uParser.parse(cache.getString("custom_radio","").orEmpty())+fallback
+             val usage=getSharedPreferences("channel_usage",0)
+             val sorted=list.filter{it.url.startsWith("https://")&&it.title.isNotBlank()}.distinctBy{it.url}.sortedWith(compareByDescending<Channel>{usage.getLong(it.url,0)}.thenBy{it.title}).take(500)
+             main.post{if(!closed){val previous=channels.getOrNull(current)?.url;channels=sorted;current=channels.indexOfFirst{it.url==previous}.coerceAtLeast(0);loading=false;done()}}
+            }.start()
+           }
+           override fun onCreate(){super.onCreate();player=ExoPlayer.Builder(this).build();player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);player.setHandleAudioBecomingNoisy(true)
+           session=MediaSessionCompat(this,"AndroLevo");session.setSessionActivity(PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT));session.setCallback(object:MediaSessionCompat.Callback(){
+           override fun onPlay(){if(player.mediaItemCount==0)play(current)else{foreground();player.play()}}
+           override fun onPause(){player.pause()}
+           override fun onStop(){player.stop();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}
+           override fun onSkipToNext(){play((current+1)%channels.size)}
+           override fun onSkipToPrevious(){play((current+channels.size-1)%channels.size)}
+           override fun onPlayFromMediaId(mediaId:String?,extras:Bundle?){val n=channels.indexOfFirst{id(it)==mediaId};if(n>=0)play(n)}
+           override fun onPlayFromSearch(query:String?,extras:Bundle?){refresh{val n=if(query.isNullOrBlank())0 else channels.indexOfFirst{it.title.contains(query,true)};if(n>=0)play(n)else session.setPlaybackState(PlaybackStateCompat.Builder().setState(PlaybackStateCompat.STATE_ERROR,0,0f).setErrorMessage("Radyo bulunamadi").build())}}
+           });session.isActive=true;sessionToken=session.sessionToken
+           player.addListener(object:Player.Listener{override fun onEvents(p:Player,events:Player.Events){state()}});state()
+           }
+           private fun state(){val status=when{player.playerError!=null->PlaybackStateCompat.STATE_ERROR;player.playbackState==Player.STATE_BUFFERING->PlaybackStateCompat.STATE_BUFFERING;player.isPlaying->PlaybackStateCompat.STATE_PLAYING;player.playbackState==Player.STATE_IDLE->PlaybackStateCompat.STATE_STOPPED;else->PlaybackStateCompat.STATE_PAUSED};session.setPlaybackState(PlaybackStateCompat.Builder().setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH).setState(status,0,if(player.isPlaying)1f else 0f).build())}
+           private fun foreground(){val nm=getSystemService(NotificationManager::class.java);nm.createNotificationChannel(NotificationChannel("media","Medya",NotificationManager.IMPORTANCE_LOW));startForeground(1,Notification.Builder(this,"media").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(channels[current].title).setContentIntent(session.controller.sessionActivity).setOngoing(true).build())}
+           private fun play(n:Int){current=n;val c=channels[n];foreground();session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID,id(c)).putString(MediaMetadataCompat.METADATA_KEY_TITLE,c.title).putString(MediaMetadataCompat.METADATA_KEY_ART_URI,c.logo).build());player.setMediaItem(MediaItem.fromUri(c.url));player.prepare();player.play();val u=getSharedPreferences("channel_usage",0);u.edit().putLong(c.url,u.getLong(c.url,0)+1).apply()}
+           override fun onGetRoot(p:String,u:Int,h:Bundle?):BrowserRoot?{if(packageManager.getPackagesForUid(u)?.contains(p)!=true)return null;return BrowserRoot("root",null)}
+           override fun onLoadChildren(id:String,r:Result<MutableList<MediaBrowserCompat.MediaItem>>){if(id!="root"){r.sendResult(mutableListOf());return};r.detach();refresh{r.sendResult(items())}}
+           override fun onDestroy(){closed=true;main.removeCallbacksAndMessages(null);player.release();session.release();super.onDestroy()}
+          }
           ''')
           put('app/src/test/java/com/androleve/auto/M3uParserTest.kt','''package com.androleve.auto
           import org.junit.Test
@@ -331,7 +365,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V9.7-Lint-Reports
+          name: AndroLevo-V10-Lint-Reports
           path: |
             app/build/reports/lint*
             app/build/intermediates/lint_intermediate_text_report/**/lint-results*.txt
@@ -360,10 +394,10 @@ jobs:
           export STORE_PASSWORD KEY_PASSWORD
           BT="$ANDROID_HOME/build-tools/34.0.0"
           "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V9.7-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --verbose dist/AndroLevo-V9.7-Ultra-release-signed.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V9.7-Ultra-debug.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V10-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose dist/AndroLevo-V10-Ultra-release-signed.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V10-Ultra-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V9.7-APKs
+          name: AndroLevo-V10-APKs
           path: dist/*.apk
