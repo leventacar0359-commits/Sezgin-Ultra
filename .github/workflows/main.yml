@@ -1,4 +1,4 @@
-name: Andro Levo V10 Ultra Fix APK
+name: Andro Levo V11 Passenger APK
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,7 @@ jobs:
           android {
             namespace = "com.androleve.auto"
             compileSdk = 34
-            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 17; versionName = "10.0 Ultra" }
+            defaultConfig { applicationId = "com.androleve.auto.passenger"; minSdk = 26; targetSdk = 34; versionCode = 18; versionName = "11.0 Passenger" }
             compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
             kotlinOptions { jvmTarget = "17" }
           }
@@ -49,14 +49,12 @@ jobs:
           put(base+'AndroidManifest.xml','''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
           <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
           <queries><package android:name="com.google.android.youtube"/><package android:name="com.google.android.apps.youtube.music"/><package android:name="com.google.android.apps.maps"/></queries>
-          <application android:label="Andro Levo V10 Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
-          <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
+          <application android:label="Andro Levo V11 Passenger" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
           <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
           <activity android:name=".VideoPlayerActivity" android:exported="false"/>
           <activity android:name=".WebMediaActivity" android:exported="false"/>
-          <service android:name=".AndroLevoMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
+          <service android:name=".AndroLevoMediaService" android:exported="false" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
           </application></manifest>''')
-          put(base+'res/xml/automotive_app_desc.xml','<automotiveApp><uses name="media"/></automotiveApp>')
           k=base+'java/com/androleve/auto/'
           put(k+'M3uParser.kt','''package com.androleve.auto
           data class Channel(val title:String,val url:String,val group:String="Diğer",val logo:String="")
@@ -365,7 +363,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V10-Lint-Reports
+          name: AndroLevo-V11-Passenger-Lint-Reports
           path: |
             app/build/reports/lint*
             app/build/intermediates/lint_intermediate_text_report/**/lint-results*.txt
@@ -394,10 +392,10 @@ jobs:
           export STORE_PASSWORD KEY_PASSWORD
           BT="$ANDROID_HOME/build-tools/34.0.0"
           "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V10-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --verbose dist/AndroLevo-V10-Ultra-release-signed.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V10-Ultra-debug.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V11-Passenger-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose dist/AndroLevo-V11-Passenger-Ultra-release-signed.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V11-Passenger-Ultra-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V10-APKs
+          name: AndroLevo-V11-Passenger-APKs
           path: dist/*.apk
