@@ -1,4 +1,4 @@
-name: Andro Levo V11 Passenger APK
+name: Andro Levo V12.1 Ultra Fix APK
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,7 @@ jobs:
           android {
             namespace = "com.androleve.auto"
             compileSdk = 34
-            defaultConfig { applicationId = "com.androleve.auto.passenger"; minSdk = 26; targetSdk = 34; versionCode = 18; versionName = "11.0 Passenger" }
+            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 121; versionName = "12.1 Ultra Auto Fix" }
             compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
             kotlinOptions { jvmTarget = "17" }
           }
@@ -49,12 +49,14 @@ jobs:
           put(base+'AndroidManifest.xml','''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
           <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
           <queries><package android:name="com.google.android.youtube"/><package android:name="com.google.android.apps.youtube.music"/><package android:name="com.google.android.apps.maps"/></queries>
-          <application android:label="Andro Levo V11 Passenger" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
+          <application android:label="Andro Levo V12.1 Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
+          <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
           <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
           <activity android:name=".VideoPlayerActivity" android:exported="false"/>
           <activity android:name=".WebMediaActivity" android:exported="false"/>
-          <service android:name=".AndroLevoMediaService" android:exported="false" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
+          <service android:name=".AndroLevoMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
           </application></manifest>''')
+          put(base+'res/xml/automotive_app_desc.xml','<automotiveApp><uses name="media"/></automotiveApp>')
           k=base+'java/com/androleve/auto/'
           put(k+'M3uParser.kt','''package com.androleve.auto
           data class Channel(val title:String,val url:String,val group:String="Diğer",val logo:String="")
@@ -335,6 +337,14 @@ jobs:
           class M3uParserTest {@Test fun parses(){assertEquals(listOf(Channel("Test","https://example.org/live")),M3uParser.parse("#EXTM3U\\n#EXTINF:-1,Test\\nhttps://example.org/live"))};@Test fun empty(){assertTrue(M3uParser.parse("#EXTM3U").isEmpty())}}''')
           import xml.etree.ElementTree as ET
           for p in Path('app').rglob('*.xml'): ET.parse(p)
+          ns='{http://schemas.android.com/apk/res/android}'
+          app=ET.parse(base+'AndroidManifest.xml').getroot().find('application')
+          assert any(x.get(ns+'name')=='com.google.android.gms.car.application' and x.get(ns+'resource')=='@xml/automotive_app_desc' for x in app.findall('meta-data'))
+          service=next(x for x in app.findall('service') if x.get(ns+'name')=='.AndroLevoMediaService')
+          assert service.get(ns+'exported')=='true' and service.get(ns+'foregroundServiceType')=='mediaPlayback'
+          assert any(x.get(ns+'name')=='android.media.browse.MediaBrowserService' for x in service.findall('intent-filter/action'))
+          assert ET.parse(base+'res/xml/automotive_app_desc.xml').getroot().find('uses').get('name')=='media'
+          print('Android Auto media registration verified')
           PY
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -355,6 +365,26 @@ jobs:
           chmod +x gradlew
       - name: Tests and build
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify packaged Android Auto registration
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt"
+          mkdir -p diagnostics
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > diagnostics/manifest.txt
+          grep -F 'com.google.android.gms.car.application' diagnostics/manifest.txt
+          grep -F 'android.media.browse.MediaBrowserService' diagnostics/manifest.txt
+          grep -F 'AndroLevoMediaService' diagnostics/manifest.txt
+          "$AAPT" dump xmltree "$APK" res/xml/automotive_app_desc.xml > diagnostics/automotive.txt
+          grep -F 'media' diagnostics/automotive.txt
+      - name: Publish Android Auto diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AndroLevo-V12.1-Auto-Diagnostics
+          path: diagnostics/
+          if-no-files-found: warn
       - name: Android Lint audit (non-blocking)
         id: lint
         continue-on-error: true
@@ -363,7 +393,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V11-Passenger-Lint-Reports
+          name: AndroLevo-V12.1-Lint-Reports
           path: |
             app/build/reports/lint*
             app/build/intermediates/lint_intermediate_text_report/**/lint-results*.txt
@@ -392,10 +422,10 @@ jobs:
           export STORE_PASSWORD KEY_PASSWORD
           BT="$ANDROID_HOME/build-tools/34.0.0"
           "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V11-Passenger-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --verbose dist/AndroLevo-V11-Passenger-Ultra-release-signed.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V11-Passenger-Ultra-debug.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V12.1-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose dist/AndroLevo-V12.1-Ultra-release-signed.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V12.1-Ultra-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V11-Passenger-APKs
+          name: AndroLevo-V12.1-APKs
           path: dist/*.apk
