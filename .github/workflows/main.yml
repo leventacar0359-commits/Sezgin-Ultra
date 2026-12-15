@@ -1,4 +1,4 @@
-name: Andro Levo V13 Ultra Fix APK
+name: Andro Levo V16 Ocean Ultra Fix APK
 on:
   workflow_dispatch:
   push:
@@ -8,6 +8,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,7 +34,8 @@ jobs:
           android {
             namespace = "com.androleve.auto"
             compileSdk = 34
-            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 130; versionName = "13 Ultra Passenger" }
+            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 160; versionName = "16 Native Ultra" }
+            packaging { jniLibs { useLegacyPackaging = true } }
             compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
             kotlinOptions { jvmTarget = "17" }
           }
@@ -42,16 +44,19 @@ jobs:
             implementation("com.github.bumptech.glide:glide:4.16.0")
             implementation("androidx.media3:media3-exoplayer:1.4.1")
             implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
+            implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
             implementation("androidx.media3:media3-ui:1.4.1")
+            implementation("org.videolan.android:libvlc-all:3.6.5")
             testImplementation("junit:junit:4.13.2")
           }''')
           base='app/src/main/'
           put(base+'AndroidManifest.xml','''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
           <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
           <queries><package android:name="com.google.android.youtube"/><package android:name="com.google.android.apps.youtube.music"/><package android:name="com.google.android.apps.maps"/></queries>
-          <application android:label="Andro Levo V13 Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
+          <application android:label="Andro Levo V16 Ocean Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
           <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
           <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
+          <activity android:name=".VlcActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout"/>
           <activity android:name=".VideoPlayerActivity" android:exported="false"/>
           <activity android:name=".WebMediaActivity" android:exported="false"/>
           <service android:name=".AndroLevoMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
@@ -209,7 +214,7 @@ jobs:
               }
               p.addView(w,LinearLayout.LayoutParams(-1,0,1f));w.loadUrl(if(youtube&&url=="https://www.youtube.com")"https://m.youtube.com/" else url)
             }
-            private fun showPlayer(urls:List<String>,index:Int,radioMode:Boolean=false,tvChannels:List<Channel> = emptyList()){if(urls.isEmpty())return;val p=section(if(radioMode)"Radyo" else "Medya");val view=androidx.media3.ui.PlayerView(this);val surface=FrameLayout(this);surface.addView(view,FrameLayout.LayoutParams(-1,-1));p.addView(surface,LinearLayout.LayoutParams(-1,0,1f));val e=androidx.media3.exoplayer.ExoPlayer.Builder(this).build();engine=e;view.player=e;e.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true);e.setMediaItems(urls.map{androidx.media3.common.MediaItem.fromUri(it)},index,0L);var counted=-1;e.addListener(object:androidx.media3.common.Player.Listener{override fun onIsPlayingChanged(playing:Boolean){if(playing&&counted!=e.currentMediaItemIndex){counted=e.currentMediaItemIndex;val key=urls.getOrNull(counted)?:return;usage.edit().putLong(key,usage.getLong(key,0)+1).apply()}}});e.addListener(object:androidx.media3.common.Player.Listener{override fun onPlayerError(error:androidx.media3.common.PlaybackException){toast("Yayın açılamadı. Tekrar deneyin veya kanal değiştirin.")}});e.prepare();e.play();val b=LinearLayout(this);b.addView(control("↻"){e.prepare();e.play()});b.addView(control("‹ Önceki"){e.seekToDefaultPosition((e.currentMediaItemIndex+urls.size-1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Liste"){showCatalog(radioMode)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Sonraki ›"){e.seekToDefaultPosition((e.currentMediaItemIndex+1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));p.addView(b);playerBar=b;b.visibility=if(full)View.GONE else View.VISIBLE
+            private fun showPlayer(urls:List<String>,index:Int,radioMode:Boolean=false,tvChannels:List<Channel> = emptyList()){if(urls.isEmpty())return;val p=section(if(radioMode)"Radyo" else "Medya");val view=androidx.media3.ui.PlayerView(this);val surface=FrameLayout(this);surface.addView(view,FrameLayout.LayoutParams(-1,-1));p.addView(surface,LinearLayout.LayoutParams(-1,0,1f));val e=androidx.media3.exoplayer.ExoPlayer.Builder(this).build();engine=e;view.player=e;e.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true);e.setHandleAudioBecomingNoisy(true);view.keepScreenOn=true;e.setMediaItems(urls.map{androidx.media3.common.MediaItem.fromUri(it)},index,0L);var counted=-1;var retries=0;e.addListener(object:androidx.media3.common.Player.Listener{override fun onIsPlayingChanged(playing:Boolean){if(playing)retries=0;if(playing&&counted!=e.currentMediaItemIndex){counted=e.currentMediaItemIndex;val key=urls.getOrNull(counted)?:return;usage.edit().putLong(key,usage.getLong(key,0)+1).apply()}}});e.addListener(object:androidx.media3.common.Player.Listener{override fun onPlayerError(error:androidx.media3.common.PlaybackException){if(retries<2 && urls.getOrNull(e.currentMediaItemIndex)?.startsWith("https://")==true){retries++;val item=e.currentMediaItemIndex;handler.postDelayed({if(engine===e && e.currentMediaItemIndex==item && e.playerError!=null){e.prepare();e.play()}},1500L*retries)}else toast("Yayın açılamadı. Tekrar deneyin veya kanal değiştirin.")}});e.prepare();e.play();val b=LinearLayout(this);if(!radioMode)b.addView(control("VLC"){val u=urls.getOrNull(e.currentMediaItemIndex)?:return@control;e.pause();startActivity(Intent(this,VlcActivity::class.java).putExtra("url",u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))});b.addView(control("↻"){e.prepare();e.play()});b.addView(control("‹ Önceki"){e.seekToDefaultPosition((e.currentMediaItemIndex+urls.size-1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Liste"){showCatalog(radioMode)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Sonraki ›"){e.seekToDefaultPosition((e.currentMediaItemIndex+1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));p.addView(b);playerBar=b;b.visibility=if(full)View.GONE else View.VISIBLE
               if(tvChannels.isNotEmpty()){tvGestureActive=true;
                 p.removeView(b);playerBar=null
                 surface.addView(b,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));b.setBackgroundColor(0xcc101114.toInt());b.visibility=View.GONE
@@ -256,15 +261,43 @@ jobs:
               tools.addView(control("+"){ask("HTTPS yayın adresi"){u->if(u.startsWith("https://")){ask("Kanal adı"){n->cache.edit().putString("custom_"+key,cache.getString("custom_"+key,"").orEmpty()+"\n#EXTINF:-1,"+n.replace('\n',' ')+"\n"+u).apply();showCatalog(radioMode)}}else toast("HTTPS gerekli")}},LinearLayout.LayoutParams(0,-2,1f))
               search.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){render()};override fun afterTextChanged(s:android.text.Editable?) {}})
               rows.addView(label("Kanallar yükleniyor…",16f))
-              Thread{val old=cache.getString(key,"").orEmpty();val raw=if(!force&&old.isNotBlank()&&System.currentTimeMillis()-cache.getLong(key+"_time",0)<86400000L)old else runCatching{java.net.URL(if(radioMode)"https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/TR?hidebroken=true&limit=1000" else "https://iptv-org.github.io/iptv/countries/tr.m3u").openConnection().apply{connectTimeout=10000;readTimeout=15000}.getInputStream().bufferedReader().use{it.readText()}.also{require(it.isNotBlank());cache.edit().putString(key,it).putLong(key+"_time",System.currentTimeMillis()).apply()}}.getOrDefault(old)
+              Thread{val old=cache.getString(key,"").orEmpty();val raw=if(!force&&old.isNotBlank()&&System.currentTimeMillis()-cache.getLong(key+"_time",0)<86400000L)old else runCatching{java.net.URL(if(radioMode)"https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/TR?hidebroken=true&limit=1000" else "https://iptv-org.github.io/iptv/countries/tr.m3u").openConnection().apply{connectTimeout=10000;readTimeout=15000}.getInputStream().bufferedReader().use{it.readText()}.also{require(it.isNotBlank());if(radioMode)org.json.JSONArray(it) else require(M3uParser.parse(it).isNotEmpty());cache.edit().putString(key,it).putLong(key+"_time",System.currentTimeMillis()).apply()}}.getOrDefault(old)
               val parsed=runCatching{if(radioMode){val a=org.json.JSONArray(raw);(0 until a.length()).map{val o=a.getJSONObject(it);Channel(o.optString("name"),o.optString("url_resolved"),"Radyo",o.optString("favicon"))}}else M3uParser.parse(raw)}.getOrDefault(emptyList())+M3uParser.parse(cache.getString("custom_"+key,"").orEmpty()+if(radioMode)"" else "\n"+cache.getString("custom","").orEmpty())
-              runOnUiThread{if(!isDestroyed&&generation==token){channels=parsed.filter{it.url.startsWith("https://")}.distinctBy{it.url};render()}}}.start()
+              runOnUiThread{if(!isDestroyed&&generation==token){channels=parsed.filter{it.url.startsWith("https://")&&it.title.isNotBlank()}.distinctBy{it.url}.sortedByDescending{it.logo.startsWith("https://")}.distinctBy{java.text.Normalizer.normalize(it.title.trim().lowercase(java.util.Locale("tr","TR")),java.text.Normalizer.Form.NFKC) };render()}}}.start()
             }
             override fun onBackPressed(){if(customVideo!=null){closeVideo()}else if(full){fullscreen(false)}else if(browser?.canGoBack()==true){browser?.goBack()}else if(panel!=null){home()}else super.onBackPressed()}
             override fun onResume(){super.onResume();browser?.onResume()}
             override fun onStop(){engine?.pause();browser?.onPause();super.onStop()}
             override fun onConfigurationChanged(c:android.content.res.Configuration){super.onConfigurationChanged(c);if(panel==null)recreate() else {if(!landscape()&&customVideo!=null)closeVideo();fullscreen(landscape());host.requestLayout()}}
             override fun onDestroy(){clearPanel();handler.removeCallbacksAndMessages(null);super.onDestroy()}
+          }''')
+          put(k+'VlcActivity.kt',r'''package com.androleve.auto
+          import android.app.Activity
+          import android.os.Bundle
+          import android.net.Uri
+          import android.widget.*
+          import android.view.*
+          import org.videolan.libvlc.LibVLC
+          import org.videolan.libvlc.Media
+          import org.videolan.libvlc.MediaPlayer
+          import org.videolan.libvlc.util.VLCVideoLayout
+          class VlcActivity: Activity() {
+           private var lib:LibVLC?=null
+           private var player:MediaPlayer?=null
+           override fun onCreate(state:Bundle?){
+            super.onCreate(state)
+            val uri=Uri.parse(intent.getStringExtra("url").orEmpty())
+            if(uri.scheme !in listOf("https","content")){finish();return}
+            val root=FrameLayout(this);val video=VLCVideoLayout(this);root.addView(video,FrameLayout.LayoutParams(-1,-1));setContentView(root)
+            val bar=LinearLayout(this);bar.setBackgroundColor(0xcc101114.toInt());root.addView(bar,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
+            fun button(t:String,action:()->Unit){bar.addView(Button(this).apply{text=t;setTextColor(0xffffbf55.toInt());setOnClickListener{action()}})}
+            button("Kokpit"){finish()};button("Oynat / Duraklat"){player?.let{if(it.isPlaying)it.pause() else it.play()}};button("Tam ekran"){bar.visibility=View.GONE;window.decorView.systemUiVisibility=5894}
+            video.setOnClickListener{bar.visibility=View.VISIBLE}
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            try{val l=LibVLC(this,arrayListOf<String>());lib=l;val p=MediaPlayer(l);player=p;p.attachViews(video,null,true,false);val m=Media(l,uri);try{m.setHWDecoderEnabled(true,false);p.media=m}finally{m.release()};p.setEventListener{event->if(event.type==MediaPlayer.Event.EncounteredError)runOnUiThread{Toast.makeText(this,"VLC yayını açamadı",Toast.LENGTH_LONG).show()}};p.play()}catch(e:Exception){Toast.makeText(this,"VLC başlatılamadı",Toast.LENGTH_LONG).show();finish()}
+           }
+           override fun onStop(){player?.pause();super.onStop()}
+           override fun onDestroy(){player?.let{runCatching{it.stop()};runCatching{it.detachViews()};it.release()};player=null;lib?.release();lib=null;super.onDestroy()}
           }''')
           put(k+'VideoPlayerActivity.kt','''package com.androleve.auto
           import android.app.Activity
@@ -334,7 +367,7 @@ jobs:
            }
            private fun state(){val status=when{player.playerError!=null->PlaybackStateCompat.STATE_ERROR;player.playbackState==Player.STATE_BUFFERING->PlaybackStateCompat.STATE_BUFFERING;player.isPlaying->PlaybackStateCompat.STATE_PLAYING;player.playbackState==Player.STATE_IDLE->PlaybackStateCompat.STATE_STOPPED;else->PlaybackStateCompat.STATE_PAUSED};session.setPlaybackState(PlaybackStateCompat.Builder().setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH).setState(status,0,if(player.isPlaying)1f else 0f).build())}
            private fun foreground(){val nm=getSystemService(NotificationManager::class.java);nm.createNotificationChannel(NotificationChannel("media","Medya",NotificationManager.IMPORTANCE_LOW));startForeground(1,Notification.Builder(this,"media").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(channels[current].title).setContentIntent(session.controller.sessionActivity).setOngoing(true).build())}
-           private fun play(n:Int){current=n;val c=channels[n];foreground();session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID,id(c)).putString(MediaMetadataCompat.METADATA_KEY_TITLE,c.title).putString(MediaMetadataCompat.METADATA_KEY_ART_URI,c.logo).build());player.setMediaItem(MediaItem.fromUri(c.url));player.prepare();player.play();val u=getSharedPreferences("channel_usage",0);u.edit().putLong(c.url,u.getLong(c.url,0)+1).apply()}
+           private fun play(n:Int){current=n;val c=channels[n];foreground();session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID,id(c)).putString(MediaMetadataCompat.METADATA_KEY_TITLE,c.title).putString(MediaMetadataCompat.METADATA_KEY_ART_URI,c.logo).build());player.setMediaItem(MediaItem.fromUri(c.url));player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO,true).build();player.prepare();player.play();val u=getSharedPreferences("channel_usage",0);u.edit().putLong(c.url,u.getLong(c.url,0)+1).apply()}
            override fun onGetRoot(p:String,u:Int,h:Bundle?):BrowserRoot?{if(packageManager.getPackagesForUid(u)?.contains(p)!=true)return null;return BrowserRoot("root",null)}
            override fun onLoadChildren(id:String,r:Result<MutableList<MediaBrowserCompat.MediaItem>>){if(id!="root"){r.sendResult(mutableListOf());return};r.detach();refresh{r.sendResult(items())}}
            override fun onDestroy(){closed=true;main.removeCallbacksAndMessages(null);player.release();session.release();super.onDestroy()}
@@ -374,6 +407,26 @@ jobs:
           chmod +x gradlew
       - name: Tests and build
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleRelease
+      - name: Audit embedded native engines and APK size
+        run: |
+          mkdir -p diagnostics
+          python3 - <<'PY'
+          import zipfile, collections, pathlib, json
+          report={}
+          for apk in pathlib.Path('app/build/outputs/apk').rglob('*.apk'):
+              with zipfile.ZipFile(apk) as z:
+                  totals=collections.Counter()
+                  for i in z.infolist():
+                      key='/'.join(i.filename.split('/')[:2]) if i.filename.startswith('lib/') else 'DEX' if i.filename.endswith('.dex') else 'other'
+                      totals[key]+=i.compress_size
+                  engines=[n for n in z.namelist() if n.endswith('/libvlc.so')]
+                  assert engines, f'LibVLC missing: {apk}'
+                  assert any('/arm64-v8a/' in n for n in engines), 'ARM64 LibVLC missing'
+                  report[str(apk)]={'bytes':apk.stat().st_size,'compressed_groups':dict(totals),'vlc':engines}
+          assert report, 'No APK produced'
+          pathlib.Path('diagnostics/apk-inventory.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
       - name: Verify packaged Android Auto registration
         shell: bash
         run: |
@@ -391,7 +444,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V13-Auto-Diagnostics
+          name: AndroLevo-V16-Auto-Diagnostics
           path: diagnostics/
           if-no-files-found: warn
       - name: Android Lint audit (non-blocking)
@@ -402,7 +455,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V13-Lint-Reports
+          name: AndroLevo-V16-Lint-Reports
           path: |
             app/build/reports/lint*
             app/build/intermediates/lint_intermediate_text_report/**/lint-results*.txt
@@ -410,6 +463,10 @@ jobs:
       - name: Lint status
         if: steps.lint.outcome == 'failure'
         run: echo "::warning::Lint audit failed. Review report before production use."
+      - name: Resolve dependency inventory
+        run: |
+          mkdir -p diagnostics
+          ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > diagnostics/release-dependencies.txt
       - name: Sign APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROLEVO_KEYSTORE_BASE64 }}
@@ -431,10 +488,16 @@ jobs:
           export STORE_PASSWORD KEY_PASSWORD
           BT="$ANDROID_HOME/build-tools/34.0.0"
           "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V13-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --verbose dist/AndroLevo-V13-Ultra-release-signed.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V13-Ultra-debug.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V16-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose dist/AndroLevo-V16-Ultra-release-signed.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V16-Ultra-debug.apk
+      - name: Publish package audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AndroLevo-V16-Package-Audit
+          path: diagnostics/
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V13-APKs
+          name: AndroLevo-V16-APKs
           path: dist/*.apk
