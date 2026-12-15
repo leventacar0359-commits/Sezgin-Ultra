@@ -1,4 +1,4 @@
-name: Andro Levo V12.1 Ultra Fix APK
+name: Andro Levo V13 Ultra Fix APK
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,7 @@ jobs:
           android {
             namespace = "com.androleve.auto"
             compileSdk = 34
-            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 121; versionName = "12.1 Ultra Auto Fix" }
+            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 130; versionName = "13 Ultra Passenger" }
             compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
             kotlinOptions { jvmTarget = "17" }
           }
@@ -49,7 +49,7 @@ jobs:
           put(base+'AndroidManifest.xml','''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
           <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
           <queries><package android:name="com.google.android.youtube"/><package android:name="com.google.android.apps.youtube.music"/><package android:name="com.google.android.apps.maps"/></queries>
-          <application android:label="Andro Levo V12.1 Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
+          <application android:label="Andro Levo V13 Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
           <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
           <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter><intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/><category android:name="android.intent.category.DEFAULT"/></intent-filter></activity>
           <activity android:name=".VideoPlayerActivity" android:exported="false"/>
@@ -95,6 +95,14 @@ jobs:
             private fun voice(){try{startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"tr-TR"),12)}catch(e:Exception){toast("Ses tanıma kullanılamıyor")}}
             private fun park(){ if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION),9);return}; val lm=getSystemService(LocationManager::class.java); val loc=lm.getProviders(true).mapNotNull{runCatching{lm.getLastKnownLocation(it)}.getOrNull()}.maxByOrNull{it.time}; if(loc==null){toast("Konum bulunamadı");return}; prefs.edit().putString("park","${loc.latitude},${loc.longitude}").putLong("parkTime",System.currentTimeMillis()).apply();toast("Son bilinen konum kaydedildi") }
             private fun parking(){AlertDialog.Builder(this).setTitle("Arabam nerede?").setItems(arrayOf("Park konumunu kaydet","Kayıtlı konumu aç")){_,i->if(i==0)park() else {val p=prefs.getString("park",null);if(p==null)toast("Kayıt yok") else open("geo:$p?q=$p")}}.show()}
+            private fun passengerDisplay(){
+              val dm=getSystemService(android.hardware.display.DisplayManager::class.java)
+              val displays=dm.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+              val choices=arrayOf("Bu yolcu cihazında tam ekran","Android ekran aktarım ayarları")+displays.map{"Bağımsız ekran: "+it.name}.toTypedArray()
+              AlertDialog.Builder(this).setTitle("Yolcu ekranı - sürücünün görüş alanı dışında").setItems(choices){_,i->
+                when(i){0->{window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);toast("Yolcu cihazı hazır; TV veya video seçin")};1->{runCatching{startActivity(Intent(android.provider.Settings.ACTION_CAST_SETTINGS))}.onFailure{toast("Ekran aktarımı desteklenmiyor")}};else->{val d=displays[i-2];runCatching{val opts=ActivityOptions.makeBasic().setLaunchDisplayId(d.displayId);startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),opts.toBundle())}.onFailure{toast("Bu ekran uygulama başlatmayı desteklemiyor")}}}
+              }.show()
+            }
             private fun radio(){showCatalog(true)}
             private fun tv(){showCatalog(false)}
             private fun local(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("audio/*","video/*")).addCategory(Intent.CATEGORY_OPENABLE),11)}
@@ -139,9 +147,9 @@ jobs:
               return TextView(this).apply{text=listOf("📺","▶️","🎵","📱","🖥️","📻","🎬","🌐","🗺️","🚘","🏠","🎙️","⛽","🅿️","🔋","☕","⚙️","☰").getOrElse(id){"•"};textSize=26f;gravity=Gravity.CENTER;setTextColor(tint)}
             }
             override fun onCreate(b:Bundle?){super.onCreate(b);window.statusBarColor=0xff101114.toInt();window.navigationBarColor=0xff101114.toInt()
-              val items=listOf<Pair<String,()->Unit>>("TV / IPTV" to {tv()},"YouTube" to {web("https://www.youtube.com")},"YT Müzik" to {web("https://music.youtube.com")},"Telefonu Kullan" to {window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);toast("Ekran açık tutuluyor")},"Ekran Yansıtma" to {runCatching{startActivity(Intent(android.provider.Settings.ACTION_CAST_SETTINGS))}.onFailure{toast("Yansıtma ayarı yok")}},"Radyo" to {radio()},"Medya" to {local()},"Web" to {ask("HTTPS adresi","https://www.google.com"){web(it)}},"Yol Tarifi" to {AlertDialog.Builder(this).setItems(arrayOf("Ev","İş","Ev düzenle","İş düzenle")){_,i->val key=if(i%2==0)"Ev" else "İş";if(i<2)nav(key)else ask(key,prefs.getString(key,"").orEmpty()){prefs.edit().putString(key,it).apply()}}.show()},"Arabam nerede?" to {parking()})
+              val items=listOf<Pair<String,()->Unit>>("TV / IPTV" to {tv()},"YouTube" to {web("https://www.youtube.com")},"YT Müzik" to {web("https://music.youtube.com")},"Telefonu Kullan" to {window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);toast("Ekran açık tutuluyor")},"Ekran Yansıtma" to {passengerDisplay()},"Radyo" to {radio()},"Medya" to {local()},"Web" to {ask("HTTPS adresi","https://www.google.com"){web(it)}},"Yol Tarifi" to {AlertDialog.Builder(this).setItems(arrayOf("Ev","İş","Ev düzenle","İş düzenle")){_,i->val key=if(i%2==0)"Ev" else "İş";if(i<2)nav(key)else ask(key,prefs.getString(key,"").orEmpty()){prefs.edit().putString(key,it).apply()}}.show()},"Arabam nerede?" to {parking()})
               val colors=intArrayOf(0xffe7b65e.toInt(),0xffef8490.toInt(),0xffc0c8d2.toInt(),0xff70d4e8.toInt(),0xff80b9f0.toInt(),0xff64d8b7.toInt(),0xffb9a0ed.toInt(),0xff77cfe1.toInt(),0xff94d9a0.toInt(),0xff94d9a0.toInt())
-              val subs=listOf("Canlı TV ve IPTV","Video izle","YouTube Müzik","Ekranı açık tut","Telefon ekranını göster","İnternet Radyoları","Video ve müzikler","Tarayıcı ve Medya","Ev, iş ve kayıtlı yerler","Park konumu")
+              val subs=listOf("Canlı TV ve IPTV","Video izle","YouTube Müzik","Ekranı açık tut","Bağımsız yolcu ekranı","İnternet Radyoları","Video ve müzikler","Tarayıcı ve Medya","Ev, iş ve kayıtlı yerler","Park konumu")
               val root=LinearLayout(this).apply{orientation=0;setBackgroundColor(0xff121417.toInt())};val rail=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER_HORIZONTAL;background=bg(0xff41474a.toInt(),0xff25292c.toInt(),0)};root.addView(rail,LinearLayout.LayoutParams(dp(64),-1));val body=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(8),dp(6))};root.addView(body,LinearLayout.LayoutParams(0,-1,1f))
               fun iconButton(id:Int,tint:Int,desc:String,action:()->Unit)=visual(id,tint).apply{contentDescription=desc;background=bg(0xff353638.toInt(),0xff191b1e.toInt(),14);setPadding(dp(9),dp(9),dp(9),dp(9));setOnClickListener{animateTap(it,action)}}
               val scroll=ScrollView(this).apply{isFillViewport=false};val cards=LinearLayout(this).apply{orientation=1};scroll.addView(cards)
@@ -296,6 +304,7 @@ jobs:
            private val waiting=mutableListOf<Result<MutableList<MediaBrowserCompat.MediaItem>>>()
            private val main=android.os.Handler(android.os.Looper.getMainLooper())
            private var closed=false
+           private fun normalized(c:Channel)=java.text.Normalizer.normalize(c.title.trim().lowercase(java.util.Locale("tr","TR")),java.text.Normalizer.Form.NFKC).replace(Regex("[ ]+")," ")
            private fun id(c:Channel)=java.util.UUID.nameUUIDFromBytes(c.url.toByteArray()).toString()
            private fun items()=channels.map{c->MediaBrowserCompat.MediaItem(MediaDescriptionCompat.Builder().setMediaId(id(c)).setTitle(c.title).setSubtitle("Canli radyo").apply{if(c.logo.startsWith("https://"))setIconUri(Uri.parse(c.logo))}.build(),MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)}.toMutableList()
            private fun refresh(done:()->Unit){
@@ -307,7 +316,7 @@ jobs:
              val raw=if(old.isNotBlank()&&System.currentTimeMillis()-cache.getLong("radio_time",0)<86400000L)old else runCatching{java.net.URL("https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/TR?hidebroken=true&limit=1000").openConnection().apply{connectTimeout=8000;readTimeout=10000}.getInputStream().bufferedReader().use{it.readText()}.also{org.json.JSONArray(it);cache.edit().putString("radio",it).putLong("radio_time",System.currentTimeMillis()).apply()}}.getOrDefault(old)
              val list=runCatching{val arr=org.json.JSONArray(raw);(0 until arr.length()).map{val o=arr.getJSONObject(it);Channel(o.optString("name"),o.optString("url_resolved"),"Radyo",o.optString("favicon"))}}.getOrDefault(emptyList())+M3uParser.parse(cache.getString("custom_radio","").orEmpty())+fallback
              val usage=getSharedPreferences("channel_usage",0)
-             val sorted=list.filter{it.url.startsWith("https://")&&it.title.isNotBlank()}.distinctBy{it.url}.sortedWith(compareByDescending<Channel>{usage.getLong(it.url,0)}.thenBy{it.title}).take(500)
+             val sorted=list.filter{it.url.startsWith("https://")&&it.title.isNotBlank()}.distinctBy{it.url}.sortedWith(compareByDescending<Channel>{usage.getLong(it.url,0)}.thenByDescending{it.logo.startsWith("https://")}.thenBy{it.title}).distinctBy{normalized(it)}.take(500)
              main.post{if(!closed){val previous=channels.getOrNull(current)?.url;channels=sorted;current=channels.indexOfFirst{it.url==previous}.coerceAtLeast(0);loading=false;done()}}
             }.start()
            }
@@ -382,7 +391,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V12.1-Auto-Diagnostics
+          name: AndroLevo-V13-Auto-Diagnostics
           path: diagnostics/
           if-no-files-found: warn
       - name: Android Lint audit (non-blocking)
@@ -393,7 +402,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V12.1-Lint-Reports
+          name: AndroLevo-V13-Lint-Reports
           path: |
             app/build/reports/lint*
             app/build/intermediates/lint_intermediate_text_report/**/lint-results*.txt
@@ -422,10 +431,10 @@ jobs:
           export STORE_PASSWORD KEY_PASSWORD
           BT="$ANDROID_HOME/build-tools/34.0.0"
           "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V12.1-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --verbose dist/AndroLevo-V12.1-Ultra-release-signed.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V12.1-Ultra-debug.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V13-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose dist/AndroLevo-V13-Ultra-release-signed.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V13-Ultra-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V12.1-APKs
+          name: AndroLevo-V13-APKs
           path: dist/*.apk
