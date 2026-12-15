@@ -1,4 +1,4 @@
-name: Andro Levo V9 Ultra APK
+name: Andro Levo V9.1 Ultra Fix APK
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,7 @@ jobs:
           android {
             namespace = "com.androleve.auto"
             compileSdk = 34
-            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 9; versionName = "9.0 Ultra" }
+            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 10; versionName = "9.1 Ultra Fix" }
             compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
             kotlinOptions { jvmTarget = "17" }
           }
@@ -161,7 +161,7 @@ jobs:
             private fun home(){clearPanel();fullscreen(false);homeView.visibility=View.VISIBLE}
             private fun control(t:String,action:()->Unit)=Button(this).apply{text=t;setTextColor(gold);setOnClickListener{action()}}
             private fun section(t:String):LinearLayout{clearPanel();homeView.visibility=View.GONE;val p=LinearLayout(this).apply{orientation=1;setBackgroundColor(0xff121417.toInt())};panel=p;host.addView(p,FrameLayout.LayoutParams(-1,-1));val bar=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};bar.addView(control("⌂"){home()});bar.addView(label(t,16f,Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f));bar.addView(control("⛶"){fullscreen(!full)});p.addView(bar);if(android.os.Build.VERSION.SDK_INT<26 || android.animation.ValueAnimator.areAnimatorsEnabled()){p.alpha=0f;p.animate().alpha(1f).setDuration(220).start()};return p}
-            private fun showWeb(url:String){if(!url.startsWith("https://")){toast("HTTPS adresi gerekli");return};val p=section("Web / Medya");val w=android.webkit.WebView(this);browser=w;w.settings.javaScriptEnabled=true;w.settings.domStorageEnabled=true;w.settings.allowFileAccess=false;w.settings.allowContentAccess=false;w.settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER;w.webViewClient=object:android.webkit.WebViewClient(){override fun shouldOverrideUrlLoading(v:android.webkit.WebView,r:android.webkit.WebResourceRequest)=r.url.scheme!="https"};p.addView(w,LinearLayout.LayoutParams(-1,0,1f));w.loadUrl(url)}
+            private fun showWeb(url:String){if(!url.startsWith("https://")){toast("HTTPS adresi gerekli");return};val p=section("Web / Medya");val w=android.webkit.WebView(this);browser=w;w.settings.javaScriptEnabled=true;w.settings.domStorageEnabled=true;w.settings.allowFileAccess=false;w.settings.allowContentAccess=false;w.settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW;w.webViewClient=object:android.webkit.WebViewClient(){override fun shouldOverrideUrlLoading(v:android.webkit.WebView,r:android.webkit.WebResourceRequest)=r.url.scheme!="https"};p.addView(w,LinearLayout.LayoutParams(-1,0,1f));w.loadUrl(url)}
             private fun showPlayer(urls:List<String>,index:Int,radioMode:Boolean=false){if(urls.isEmpty())return;val p=section(if(radioMode)"Radyo" else "Medya");val view=androidx.media3.ui.PlayerView(this);p.addView(view,LinearLayout.LayoutParams(-1,0,1f));val e=androidx.media3.exoplayer.ExoPlayer.Builder(this).build();engine=e;view.player=e;e.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true);e.setMediaItems(urls.map{androidx.media3.common.MediaItem.fromUri(it)},index,0L);var counted=-1;e.addListener(object:androidx.media3.common.Player.Listener{override fun onIsPlayingChanged(playing:Boolean){if(playing&&counted!=e.currentMediaItemIndex){counted=e.currentMediaItemIndex;val key=urls.getOrNull(counted)?:return;usage.edit().putLong(key,usage.getLong(key,0)+1).apply()}}});e.addListener(object:androidx.media3.common.Player.Listener{override fun onPlayerError(error:androidx.media3.common.PlaybackException){toast("Yayın açılamadı. Tekrar deneyin veya kanal değiştirin.")}});e.prepare();e.play();val b=LinearLayout(this);b.addView(control("↻"){e.prepare();e.play()});b.addView(control("‹ Önceki"){e.seekToDefaultPosition((e.currentMediaItemIndex+urls.size-1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Liste"){showCatalog(radioMode)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Sonraki ›"){e.seekToDefaultPosition((e.currentMediaItemIndex+1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));p.addView(b)}
             private var touchX=0f
             private var touchY=0f
@@ -253,7 +253,7 @@ jobs:
           gradle wrapper --gradle-version 8.7
           chmod +x gradlew
       - name: Tests and build
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug assembleDebug assembleRelease
       - name: Sign APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROLEVO_KEYSTORE_BASE64 }}
@@ -280,5 +280,5 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V9-Ultra-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V9-APKs
+          name: AndroLevo-V9.1-APKs
           path: dist/*.apk
