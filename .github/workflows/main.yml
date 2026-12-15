@@ -1,4 +1,4 @@
-name: Andro Levo V9.5 Ultra Fix APK
+name: Andro Levo V9.6 Ultra Fix APK
 on:
   workflow_dispatch:
   push:
@@ -33,7 +33,7 @@ jobs:
           android {
             namespace = "com.androleve.auto"
             compileSdk = 34
-            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 14; versionName = "9.5 Ultra" }
+            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 15; versionName = "9.6 Ultra" }
             compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
             kotlinOptions { jvmTarget = "17" }
           }
@@ -47,7 +47,7 @@ jobs:
           }''')
           base='app/src/main/'
           put(base+'AndroidManifest.xml','''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-          <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+          <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
           <queries><package android:name="com.google.android.youtube"/><package android:name="com.google.android.apps.youtube.music"/><package android:name="com.google.android.apps.maps"/></queries>
           <application android:label="Andro Levo V9 Ultra" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
           <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
@@ -173,7 +173,7 @@ jobs:
             private var generation=0
             private val usage by lazy {getSharedPreferences("channel_usage",0)}
             private fun fullscreen(value:Boolean){full=value;sectionBar?.visibility=if(value)View.GONE else View.VISIBLE;playerBar?.visibility=if(value)View.GONE else View.VISIBLE;webTools?.visibility=if(value)View.GONE else View.VISIBLE;listOf(railView,headerView,bottomView,footerView).forEach{it.visibility=if(value)View.GONE else View.VISIBLE};window.decorView.systemUiVisibility=if(value)5894 else 0}
-            private fun clearPanel(){if(customVideo!=null)closeVideo();webTools=null;sectionBar=null;playerBar=null;generation++;engine?.release();engine=null;browser?.let{(it.parent as? android.view.ViewGroup)?.removeView(it);it.destroy()};browser=null;panel?.let{host.removeView(it)};panel=null}
+            private fun clearPanel(){tvGestureActive=false;if(customVideo!=null)closeVideo();webTools=null;sectionBar=null;playerBar=null;generation++;engine?.release();engine=null;browser?.let{(it.parent as? android.view.ViewGroup)?.removeView(it);it.destroy()};browser=null;panel?.let{host.removeView(it)};panel=null}
             private fun home(){clearPanel();fullscreen(false);homeView.visibility=View.VISIBLE}
             private fun control(t:String,action:()->Unit)=Button(this).apply{text=t;setTextColor(gold);setOnClickListener{action()}}
             private fun section(t:String):LinearLayout{clearPanel();homeView.visibility=View.GONE;val p=LinearLayout(this).apply{orientation=1;setBackgroundColor(0xff121417.toInt())};panel=p;host.addView(p,FrameLayout.LayoutParams(-1,-1));val bar=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};bar.addView(control("⌂"){home()});bar.addView(label(t,16f,Color.WHITE,true),LinearLayout.LayoutParams(0,-2,1f));bar.addView(control("⛶"){fullscreen(!full)});p.addView(bar);sectionBar=bar;fullscreen(landscape());if(android.os.Build.VERSION.SDK_INT<26 || android.animation.ValueAnimator.areAnimatorsEnabled()){p.alpha=0f;p.animate().alpha(1f).setDuration(220).start()};return p}
@@ -197,10 +197,39 @@ jobs:
               }
               p.addView(w,LinearLayout.LayoutParams(-1,0,1f));w.loadUrl(if(youtube&&url=="https://www.youtube.com")"https://m.youtube.com/" else url)
             }
-            private fun showPlayer(urls:List<String>,index:Int,radioMode:Boolean=false){if(urls.isEmpty())return;val p=section(if(radioMode)"Radyo" else "Medya");val view=androidx.media3.ui.PlayerView(this);p.addView(view,LinearLayout.LayoutParams(-1,0,1f));val e=androidx.media3.exoplayer.ExoPlayer.Builder(this).build();engine=e;view.player=e;e.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true);e.setMediaItems(urls.map{androidx.media3.common.MediaItem.fromUri(it)},index,0L);var counted=-1;e.addListener(object:androidx.media3.common.Player.Listener{override fun onIsPlayingChanged(playing:Boolean){if(playing&&counted!=e.currentMediaItemIndex){counted=e.currentMediaItemIndex;val key=urls.getOrNull(counted)?:return;usage.edit().putLong(key,usage.getLong(key,0)+1).apply()}}});e.addListener(object:androidx.media3.common.Player.Listener{override fun onPlayerError(error:androidx.media3.common.PlaybackException){toast("Yayın açılamadı. Tekrar deneyin veya kanal değiştirin.")}});e.prepare();e.play();val b=LinearLayout(this);b.addView(control("↻"){e.prepare();e.play()});b.addView(control("‹ Önceki"){e.seekToDefaultPosition((e.currentMediaItemIndex+urls.size-1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Liste"){showCatalog(radioMode)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Sonraki ›"){e.seekToDefaultPosition((e.currentMediaItemIndex+1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));p.addView(b);playerBar=b;b.visibility=if(full)View.GONE else View.VISIBLE}
+            private fun showPlayer(urls:List<String>,index:Int,radioMode:Boolean=false,tvChannels:List<Channel> = emptyList()){if(urls.isEmpty())return;val p=section(if(radioMode)"Radyo" else "Medya");val view=androidx.media3.ui.PlayerView(this);val surface=FrameLayout(this);surface.addView(view,FrameLayout.LayoutParams(-1,-1));p.addView(surface,LinearLayout.LayoutParams(-1,0,1f));val e=androidx.media3.exoplayer.ExoPlayer.Builder(this).build();engine=e;view.player=e;e.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true);e.setMediaItems(urls.map{androidx.media3.common.MediaItem.fromUri(it)},index,0L);var counted=-1;e.addListener(object:androidx.media3.common.Player.Listener{override fun onIsPlayingChanged(playing:Boolean){if(playing&&counted!=e.currentMediaItemIndex){counted=e.currentMediaItemIndex;val key=urls.getOrNull(counted)?:return;usage.edit().putLong(key,usage.getLong(key,0)+1).apply()}}});e.addListener(object:androidx.media3.common.Player.Listener{override fun onPlayerError(error:androidx.media3.common.PlaybackException){toast("Yayın açılamadı. Tekrar deneyin veya kanal değiştirin.")}});e.prepare();e.play();val b=LinearLayout(this);b.addView(control("↻"){e.prepare();e.play()});b.addView(control("‹ Önceki"){e.seekToDefaultPosition((e.currentMediaItemIndex+urls.size-1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Liste"){showCatalog(radioMode)},LinearLayout.LayoutParams(0,-2,1f));b.addView(control("Sonraki ›"){e.seekToDefaultPosition((e.currentMediaItemIndex+1)%urls.size)},LinearLayout.LayoutParams(0,-2,1f));p.addView(b);playerBar=b;b.visibility=if(full)View.GONE else View.VISIBLE
+              if(tvChannels.isNotEmpty()){tvGestureActive=true;
+                p.removeView(b);playerBar=null
+                surface.addView(b,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));b.setBackgroundColor(0xcc101114.toInt());b.visibility=View.GONE
+                view.useController=false
+                val touch=View(this);surface.addView(touch,1,FrameLayout.LayoutParams(-1,-1));touch.contentDescription="TV hareket kontrolleri"
+                val hide=Runnable{b.visibility=View.GONE}
+                fun reveal(){b.visibility=View.VISIBLE;handler.removeCallbacks(hide);handler.postDelayed(hide,4000)}
+                fun switchTo(i:Int){e.seekToDefaultPosition((i+urls.size)%urls.size);e.prepare();e.play();reveal()}
+                fun channelList(){
+                  val scroll=ScrollView(this);val rows=LinearLayout(this).apply{orientation=1};scroll.addView(rows)
+                  val dialog=AlertDialog.Builder(this).setTitle("TV kanalları").setView(scroll).setNegativeButton("Kapat",null).create()
+                  tvChannels.forEachIndexed{i,c->val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(6),dp(8),dp(6))};val image=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER};val fallback=android.R.drawable.ic_menu_slideshow;image.setImageResource(fallback);if(c.logo.startsWith("https://"))com.bumptech.glide.Glide.with(this@MainActivity).load(c.logo).placeholder(fallback).error(fallback).fitCenter().into(image);row.addView(image,LinearLayout.LayoutParams(dp(72),dp(56)));row.addView(label(c.title,16f),LinearLayout.LayoutParams(0,-2,1f));if(i==e.currentMediaItemIndex)row.setBackgroundColor(0xff45402d.toInt());row.setOnClickListener{dialog.dismiss();switchTo(i)};rows.addView(row)}
+                  dialog.show()
+                }
+                b.getChildAt(2).setOnClickListener{channelList()}
+                val audio=getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                var x=0f;var y=0f;var startVolume=0;var startBrightness=0.5f
+                touch.setOnTouchListener{v,event->when(event.actionMasked){
+                  MotionEvent.ACTION_DOWN->{x=event.x;y=event.y;startVolume=audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);startBrightness=window.attributes.screenBrightness.takeIf{it>=0f}?: (android.provider.Settings.System.getInt(contentResolver,android.provider.Settings.System.SCREEN_BRIGHTNESS,128)/255f);true}
+                  MotionEvent.ACTION_UP->{val dx=event.x-x;val dy=event.y-y;val ax=kotlin.math.abs(dx);val ay=kotlin.math.abs(dy);val zone=x/v.width.coerceAtLeast(1);when{
+                    ax<dp(24)&&ay<dp(24)->{v.performClick();reveal()}
+                    ax>dp(55)&&ax>ay->switchTo(e.currentMediaItemIndex+if(dx>0)1 else -1)
+                    ay>dp(40)&&ay>ax->{val delta=-dy/v.height.coerceAtLeast(1);when{zone<0.33f->{val a=window.attributes;a.screenBrightness=(startBrightness+delta).coerceIn(0.05f,1f);window.attributes=a;toast("Parlaklık: ${(a.screenBrightness*100).toInt()}%")};zone>0.67f->{val max=audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);runCatching{audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,(startVolume+delta*max).toInt().coerceIn(0,max),android.media.AudioManager.FLAG_SHOW_UI)}};dy<0->channelList()}}
+                  };true}
+                  else->true
+                }}
+              }
+            }
+            private var tvGestureActive=false
             private var touchX=0f
             private var touchY=0f
-            override fun dispatchTouchEvent(ev:MotionEvent):Boolean{if(engine!=null){if(ev.actionMasked==MotionEvent.ACTION_DOWN){touchX=ev.x;touchY=ev.y};if(ev.actionMasked==MotionEvent.ACTION_UP){val dx=ev.x-touchX;val dy=ev.y-touchY;if(kotlin.math.abs(dx)>dp(100)&&kotlin.math.abs(dx)>2*kotlin.math.abs(dy)){engine?.let{if(it.mediaItemCount>1)it.seekToDefaultPosition((it.currentMediaItemIndex+if(dx<0)1 else it.mediaItemCount-1)%it.mediaItemCount)};val cancel=MotionEvent.obtain(ev);cancel.action=MotionEvent.ACTION_CANCEL;super.dispatchTouchEvent(cancel);cancel.recycle();return true}}};return super.dispatchTouchEvent(ev)}
+            override fun dispatchTouchEvent(ev:MotionEvent):Boolean{if(engine!=null&&!tvGestureActive){if(ev.actionMasked==MotionEvent.ACTION_DOWN){touchX=ev.x;touchY=ev.y};if(ev.actionMasked==MotionEvent.ACTION_UP){val dx=ev.x-touchX;val dy=ev.y-touchY;if(kotlin.math.abs(dx)>dp(100)&&kotlin.math.abs(dx)>2*kotlin.math.abs(dy)){engine?.let{if(it.mediaItemCount>1)it.seekToDefaultPosition((it.currentMediaItemIndex+if(dx<0)1 else it.mediaItemCount-1)%it.mediaItemCount)};val cancel=MotionEvent.obtain(ev);cancel.action=MotionEvent.ACTION_CANCEL;super.dispatchTouchEvent(cancel);cancel.recycle();return true}}};return super.dispatchTouchEvent(ev)}
             private fun showCatalog(radioMode:Boolean, force:Boolean=false){
               val p=section(if(radioMode)"Radyo" else "TV / IPTV"); val token=generation
               val cache=getSharedPreferences("catalog",0); val key=if(radioMode)"radio" else "tv"
@@ -208,7 +237,7 @@ jobs:
               val tools=LinearLayout(this);p.addView(tools)
               var alphabetical=false;var category="Tümü";var channels=listOf<Channel>()
               val rows=LinearLayout(this).apply{orientation=1};val scroll=ScrollView(this);scroll.addView(rows);p.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-              fun render(){rows.removeAllViews();val collator=java.text.Collator.getInstance(java.util.Locale("tr","TR"));val ordered=channels.sortedWith(Comparator{a,b->val n=if(alphabetical)0 else usage.getLong(b.url,0).compareTo(usage.getLong(a.url,0));if(n!=0)n else collator.compare(a.title,b.title)});val visible=ordered.filter{(category=="Tümü"||it.group==category)&&it.title.contains(search.text.toString(),true)};if(visible.isEmpty())rows.addView(label("Kanal bulunamadı",16f));visible.forEachIndexed{i,c->val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(5),dp(8),dp(5));setOnClickListener{showPlayer(visible.map{it.url},i,radioMode)}};val image=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=c.title};val fallback=if(radioMode)android.R.drawable.ic_media_play else android.R.drawable.ic_menu_slideshow;image.setImageResource(fallback);if(c.logo.startsWith("https://"))com.bumptech.glide.Glide.with(this@MainActivity).load(c.logo).placeholder(fallback).error(fallback).fitCenter().into(image);row.addView(image,LinearLayout.LayoutParams(dp(72),dp(56)));row.addView(label(c.title+" · "+usage.getLong(c.url,0),16f).apply{setPadding(dp(12),0,0,0)},LinearLayout.LayoutParams(0,-2,1f));rows.addView(row)}}
+              fun render(){rows.removeAllViews();val collator=java.text.Collator.getInstance(java.util.Locale("tr","TR"));val ordered=channels.sortedWith(Comparator{a,b->val n=if(alphabetical)0 else usage.getLong(b.url,0).compareTo(usage.getLong(a.url,0));if(n!=0)n else collator.compare(a.title,b.title)});val visible=ordered.filter{(category=="Tümü"||it.group==category)&&it.title.contains(search.text.toString(),true)};if(visible.isEmpty())rows.addView(label("Kanal bulunamadı",16f));visible.forEachIndexed{i,c->val row=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(5),dp(8),dp(5));setOnClickListener{showPlayer(visible.map{it.url},i,radioMode,if(radioMode)emptyList() else visible)}};val image=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=c.title};val fallback=if(radioMode)android.R.drawable.ic_media_play else android.R.drawable.ic_menu_slideshow;image.setImageResource(fallback);if(c.logo.startsWith("https://"))com.bumptech.glide.Glide.with(this@MainActivity).load(c.logo).placeholder(fallback).error(fallback).fitCenter().into(image);row.addView(image,LinearLayout.LayoutParams(dp(72),dp(56)));row.addView(label(c.title+" · "+usage.getLong(c.url,0),16f).apply{setPadding(dp(12),0,0,0)},LinearLayout.LayoutParams(0,-2,1f));rows.addView(row)}}
               tools.addView(control("A-Z / Popüler"){alphabetical=!alphabetical;render()},LinearLayout.LayoutParams(0,-2,1f))
               tools.addView(control("Kategori"){val groups=(listOf("Tümü")+channels.map{it.group}.distinct().sorted()).toTypedArray();AlertDialog.Builder(this).setItems(groups){_,i->category=groups[i];render()}.show()},LinearLayout.LayoutParams(0,-2,1f))
               tools.addView(control("↻"){showCatalog(radioMode,true)},LinearLayout.LayoutParams(0,-2,1f))
@@ -298,7 +327,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V9.5-Lint-Reports
+          name: AndroLevo-V9.6-Lint-Reports
           path: |
             app/build/reports/lint*
             app/build/intermediates/lint_intermediate_text_report/**/lint-results*.txt
@@ -327,10 +356,10 @@ jobs:
           export STORE_PASSWORD KEY_PASSWORD
           BT="$ANDROID_HOME/build-tools/34.0.0"
           "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V9.5-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --verbose dist/AndroLevo-V9.5-Ultra-release-signed.apk
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V9.5-Ultra-debug.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-V9.6-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose dist/AndroLevo-V9.6-Ultra-release-signed.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-V9.6-Ultra-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AndroLevo-V9.5-APKs
+          name: AndroLevo-V9.6-APKs
           path: dist/*.apk
