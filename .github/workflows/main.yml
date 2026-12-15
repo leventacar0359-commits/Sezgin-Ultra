@@ -1,0 +1,280 @@
+name: Andro Levo APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Generate Android project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          def put(p,s):
+              p=Path(p); p.parent.mkdir(parents=True,exist_ok=True); p.write_text(s,encoding='utf-8')
+          put('settings.gradle.kts','''pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "AndroLevo"
+          include(":app")''')
+          put('build.gradle.kts','''plugins { id("com.android.application") version "8.5.2" apply false; id("org.jetbrains.kotlin.android") version "1.9.24" apply false }''')
+          put('gradle.properties','android.useAndroidX=true\norg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\n')
+          put('app/build.gradle.kts','''plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+          android {
+            namespace = "com.androleve.auto"
+            compileSdk = 34
+            defaultConfig { applicationId = "com.androleve.auto"; minSdk = 26; targetSdk = 34; versionCode = 7; versionName = "7.0 Ultra" }
+            compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+            kotlinOptions { jvmTarget = "17" }
+          }
+          dependencies {
+            implementation("androidx.media:media:1.7.0")
+            implementation("com.github.bumptech.glide:glide:4.16.0")
+            implementation("androidx.media3:media3-exoplayer:1.4.1")
+            implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
+            implementation("androidx.media3:media3-ui:1.4.1")
+            testImplementation("junit:junit:4.13.2")
+          }''')
+          base='app/src/main/'
+          put(base+'AndroidManifest.xml','''<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+          <application android:label="Andro Levo Ultra" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@android:drawable/ic_media_play">
+          <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
+          <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+          <activity android:name=".TvCatalogActivity" android:exported="false"/><activity android:name=".VideoPlayerActivity" android:exported="false"/>
+          <activity android:name=".WebMediaActivity" android:exported="false"/>
+          <service android:name=".AndroLevoMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback"><intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter></service>
+          </application></manifest>''')
+          put(base+'res/xml/automotive_app_desc.xml','<automotiveApp><uses name="media"/></automotiveApp>')
+          k=base+'java/com/androleve/auto/'
+          put(k+'M3uParser.kt','''package com.androleve.auto
+          data class Channel(val title:String,val url:String)
+          object M3uParser {
+            fun parse(text:String):List<Channel> {
+              var title=""
+              return text.lineSequence().map { it.trim() }.mapNotNull { line ->
+                when { line.startsWith("#EXTINF") -> { title=line.substringAfterLast(','); null }
+                line.startsWith("https://") || line.startsWith("http://") -> Channel(title.ifBlank { line },line).also { title="" }
+                else -> null }
+              }.toList()
+            }
+          }''')
+          put(k+'MainActivity.kt','''package com.androleve.auto
+          import android.app.*
+          import android.os.*
+          import android.content.*
+          import android.net.Uri
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
+          import android.widget.*
+          import android.view.*
+          import android.speech.RecognizerIntent
+          import android.location.LocationManager
+          class MainActivity:Activity(){
+            private val prefs by lazy { getSharedPreferences("cockpit",0) }
+            private val gold get() = prefs.getInt("accent",0xffffbf55.toInt())
+            private val handler=Handler(Looper.getMainLooper())
+            private fun open(url:String){ try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) } catch(e:Exception){ toast("Uygulama bulunamadı") } }
+            private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+            private fun web(url:String)=startActivity(Intent(this,WebMediaActivity::class.java).putExtra("url",url))
+            private fun video(url:String)=startActivity(Intent(this,VideoPlayerActivity::class.java).putExtra("url",url))
+            private fun ask(title:String,initial:String="",done:(String)->Unit){ val e=EditText(this); e.setText(initial); AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("Tamam"){_,_->done(e.text.toString())}.setNegativeButton("İptal",null).show() }
+            private fun nav(key:String){ val address=prefs.getString(key,"").orEmpty(); if(address.isBlank()) ask(key){prefs.edit().putString(key,it).apply(); nav(key)} else open("geo:0,0?q="+Uri.encode(address)) }
+            private fun search(s:String)=open("geo:0,0?q="+Uri.encode(s))
+            private fun voice(){try{startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"tr-TR"),12)}catch(e:Exception){toast("Ses tanıma kullanılamıyor")}}
+            private fun park(){ if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION),9);return}; val lm=getSystemService(LocationManager::class.java); val loc=lm.getProviders(true).mapNotNull{runCatching{lm.getLastKnownLocation(it)}.getOrNull()}.maxByOrNull{it.time}; if(loc==null){toast("Konum bulunamadı");return}; prefs.edit().putString("park","${loc.latitude},${loc.longitude}").putLong("parkTime",System.currentTimeMillis()).apply();toast("Son bilinen konum kaydedildi") }
+            private fun parking(){AlertDialog.Builder(this).setTitle("Arabam nerede?").setItems(arrayOf("Park konumunu kaydet","Kayıtlı konumu aç")){_,i->if(i==0)park() else {val p=prefs.getString("park",null);if(p==null)toast("Kayıt yok") else open("geo:$p?q=$p")}}.show()}
+            private fun radio(){startActivity(Intent(this,TvCatalogActivity::class.java).putExtra("radio",true))}
+            private fun tv(){startActivity(Intent(this,TvCatalogActivity::class.java))}
+            private fun local(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("audio/*","video/*")).addCategory(Intent.CATEGORY_OPENABLE),11)}
+            override fun onActivityResult(r:Int,c:Int,d:Intent?){super.onActivityResult(r,c,d);if(c!=RESULT_OK)return;if(r==11)d?.data?.let{video(it.toString())};if(r==12){val s=d?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.lowercase(java.util.Locale("tr" )).orEmpty();when{ "youtube" in s->open("https://www.youtube.com");"radyo" in s->radio();"eve" in s->nav("Ev");"yakıt" in s->search("akaryakıt");"kaydet" in s->park();else->toast("Komut tanınmadı")}}}
+            private fun settings(){val names=arrayOf("Black Gold","Midnight Blue","Emerald","Carbon Red","Titanium","Violet");val tones=intArrayOf(0xffffbf55.toInt(),0xff65baff.toInt(),0xff55d6a0.toInt(),0xffff6464.toInt(),0xffd5dce5.toInt(),0xffb69aff.toInt());AlertDialog.Builder(this).setTitle("Kokpit teması").setItems(names){_,i->prefs.edit().putInt("accent",tones[i]).apply();recreate()}.setNegativeButton("Kapat",null).show()}
+            private fun animateTap(v:View,action:()->Unit){if(!android.animation.ValueAnimator.areAnimatorsEnabled()){action();return};v.animate().scaleX(.96f).scaleY(.96f).setDuration(90).withEndAction{v.animate().scaleX(1f).scaleY(1f).setDuration(130).start();action()}.start()}
+            override fun startActivity(intent:Intent?){super.startActivity(intent);if(android.animation.ValueAnimator.areAnimatorsEnabled())overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out)}
+            private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
+            private fun bg(a:Int,b:Int,r:Int=16,stroke:Int=0xff383b40.toInt())=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(a,b)).apply{cornerRadius=dp(r).toFloat();setStroke(dp(1),stroke)}
+            private fun label(s:String,size:Float,color:Int=Color.WHITE,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+            private fun symbol(id:Int,tint:Int)=object:View(this){
+              val p=android.graphics.Paint(3).apply{color=tint;strokeWidth=2.1f;strokeCap=android.graphics.Paint.Cap.ROUND;strokeJoin=android.graphics.Paint.Join.ROUND}
+              override fun onDraw(c:android.graphics.Canvas){super.onDraw(c);val scale=minOf(width,height)/32f;c.save();c.translate((width-32*scale)/2,(height-32*scale)/2);c.scale(scale,scale);p.style=android.graphics.Paint.Style.STROKE
+                fun line(x:Float,y:Float,u:Float,v:Float)=c.drawLine(x,y,u,v,p)
+                fun rect(x:Float,y:Float,u:Float,v:Float)=c.drawRoundRect(x,y,u,v,2f,2f,p)
+                fun path(vararg xy:Float){val q=android.graphics.Path();q.moveTo(xy[0],xy[1]);for(i in 2 until xy.size step 2)q.lineTo(xy[i],xy[i+1]);c.drawPath(q,p)}
+                when(id){
+                  0->{rect(4f,6f,28f,23f);line(16f,23f,16f,27f);line(10f,27f,22f,27f)}
+                  1->{rect(3f,7f,29f,25f);p.style=android.graphics.Paint.Style.FILL;path(13f,11f,23f,16f,13f,21f,13f,11f)}
+                  2->{line(18f,5f,18f,23f);line(18f,5f,26f,8f);p.style=android.graphics.Paint.Style.FILL;c.drawOval(8f,19f,19f,28f,p)}
+                  3->{rect(9f,3f,23f,29f);line(12f,9f,20f,9f);line(12f,14f,20f,14f);line(14f,25f,18f,25f)}
+                  4->{rect(5f,5f,28f,23f);c.drawArc(-7f,16f,15f,38f,270f,90f,false,p);c.drawArc(-3f,21f,8f,32f,270f,90f,false,p)}
+                  5->{rect(4f,11f,28f,26f);line(6f,11f,24f,4f);c.drawCircle(11f,18f,4f,p);line(19f,16f,25f,16f);line(19f,21f,25f,21f)}
+                  6->{rect(8f,4f,28f,24f);path(4f,10f,4f,28f,22f,28f);path(15f,9f,23f,14f,15f,19f,15f,9f)}
+                  7->{c.drawCircle(16f,16f,12f,p);c.drawOval(10f,4f,22f,28f,p);line(4f,16f,28f,16f);line(7f,10f,25f,10f);line(7f,22f,25f,22f)}
+                  8->{path(16f,3f,29f,16f,16f,29f,3f,16f,16f,3f);path(11f,21f,11f,13f,22f,13f,18f,9f);line(22f,13f,18f,17f)}
+                  9->{path(5f,15f,8f,7f,24f,7f,27f,15f);rect(4f,15f,28f,25f);line(7f,25f,7f,28f);line(25f,25f,25f,28f);line(8f,19f,12f,19f);line(20f,19f,24f,19f)}
+                  10->{path(3f,15f,16f,4f,29f,15f);path(7f,13f,7f,28f,13f,28f,13f,19f,19f,19f,19f,28f,25f,28f,25f,13f)}
+                  11->{rect(12f,3f,20f,19f);c.drawArc(8f,9f,24f,24f,0f,180f,false,p);line(16f,24f,16f,29f);line(11f,29f,21f,29f)}
+                  12->{rect(5f,4f,19f,28f);rect(8f,7f,16f,14f);path(19f,17f,23f,17f,23f,25f,28f,25f,28f,11f,24f,7f)}
+                  13->{path(10f,28f,10f,4f,21f,4f,25f,8f,25f,15f,21f,19f,10f,19f)}
+                  14->{path(18f,3f,7f,18f,15f,18f,13f,29f,26f,12f,18f,12f,18f,3f)}
+                  15->{rect(5f,8f,23f,23f);c.drawArc(19f,9f,30f,20f,-90f,180f,false,p);line(3f,27f,27f,27f)}
+                  else->{line(5f,8f,27f,8f);line(5f,16f,27f,16f);line(5f,24f,27f,24f)}
+                };c.restore()
+              }
+            }
+            override fun onCreate(b:Bundle?){super.onCreate(b);window.statusBarColor=0xff101114.toInt();window.navigationBarColor=0xff101114.toInt()
+              val items=listOf<Pair<String,()->Unit>>("TV / IPTV" to {tv()},"YouTube" to {open("https://www.youtube.com")},"YT Müzik" to {open("https://music.youtube.com")},"Telefonu Kullan" to {window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);toast("Ekran açık tutuluyor")},"Ekran Yansıtma" to {runCatching{startActivity(Intent(android.provider.Settings.ACTION_CAST_SETTINGS))}.onFailure{toast("Yansıtma ayarı yok")}},"Radyo" to {radio()},"Medya" to {local()},"Web" to {ask("HTTPS adresi","https://www.google.com"){web(it)}},"Yol Tarifi" to {AlertDialog.Builder(this).setItems(arrayOf("Ev","İş","Ev düzenle","İş düzenle")){_,i->val key=if(i%2==0)"Ev" else "İş";if(i<2)nav(key)else ask(key,prefs.getString(key,"").orEmpty()){prefs.edit().putString(key,it).apply()}}.show()},"Arabam nerede?" to {parking()})
+              val colors=intArrayOf(0xffe7b65e.toInt(),0xffef8490.toInt(),0xffc0c8d2.toInt(),0xff70d4e8.toInt(),0xff80b9f0.toInt(),0xff64d8b7.toInt(),0xffb9a0ed.toInt(),0xff77cfe1.toInt(),0xff94d9a0.toInt(),0xff94d9a0.toInt())
+              val subs=listOf("Canlı TV ve IPTV","Video izle","YouTube Müzik","Ekranı açık tut","Telefon ekranını göster","İnternet Radyoları","Video ve müzikler","Tarayıcı ve Medya","Ev, iş ve kayıtlı yerler","Park konumu")
+              val root=LinearLayout(this).apply{orientation=0;setBackgroundColor(0xff121417.toInt())};val rail=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER_HORIZONTAL;background=bg(0xff41474a.toInt(),0xff25292c.toInt(),0)};root.addView(rail,LinearLayout.LayoutParams(dp(64),-1));val body=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(8),dp(6))};root.addView(body,LinearLayout.LayoutParams(0,-1,1f))
+              fun iconButton(id:Int,tint:Int,desc:String,action:()->Unit)=symbol(id,tint).apply{contentDescription=desc;background=bg(0xff353638.toInt(),0xff191b1e.toInt(),14);setPadding(dp(9),dp(9),dp(9),dp(9));setOnClickListener{animateTap(it,action)}}
+              val scroll=ScrollView(this).apply{isFillViewport=false};val cards=LinearLayout(this).apply{orientation=1};scroll.addView(cards)
+              val railScroll=ScrollView(this);val railItems=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER_HORIZONTAL};railScroll.addView(railItems);rail.addView(railScroll,LinearLayout.LayoutParams(-1,-1));val ids=listOf(10,11,0,1,2,3,4,5,6,7,16);ids.forEach{id->val action:()->Unit=when(id){10->{ {scroll.smoothScrollTo(0,0)} };11->{ {voice()} };16->{ {AlertDialog.Builder(this).setItems(items.map{it.first}.toTypedArray()){_,i->items[i].second()}.show()} };else->items[id].second};railItems.addView(iconButton(id,if(id==1)colors[1] else gold,if(id in 0..9)items[id].first else if(id==10)"Ana ekran" else if(id==11)"Sesli komut" else "Menü",action),LinearLayout.LayoutParams(dp(48),dp(54)).apply{topMargin=dp(7)})}
+              val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};val info=LinearLayout(this).apply{orientation=1};val clock=label("",17f,Color.WHITE,true);val date=label("",11f,0xffaeb1b6.toInt());info.addView(clock);info.addView(date);header.addView(info,LinearLayout.LayoutParams(0,-2,1f));header.addView(iconButton(3,Color.WHITE,"Ekran açık tut"){window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)},LinearLayout.LayoutParams(dp(38),dp(42)));header.addView(iconButton(16,Color.WHITE,"Ayarlar"){settings()},LinearLayout.LayoutParams(dp(38),dp(42)));header.addView(iconButton(11,gold,"Sesli komut"){voice()},LinearLayout.LayoutParams(dp(42),dp(42)));body.addView(header,LinearLayout.LayoutParams(-1,dp(64)))
+              val tick=object:Runnable{override fun run(){val h=java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);clock.text=(when(h){in 6..11->"Günaydın";in 12..17->"İyi günler";in 18..22->"İyi akşamlar";else->"İyi geceler"})+"  "+java.text.SimpleDateFormat("HH:mm",java.util.Locale("tr")).format(java.util.Date());date.text=java.text.SimpleDateFormat("d MMMM EEEE",java.util.Locale("tr")).format(java.util.Date());handler.postDelayed(this,1000)}};handler.post(tick)
+              val columns=if(resources.configuration.screenWidthDp>=900)4 else if(resources.configuration.screenWidthDp>=600)3 else 2;for(i in items.indices step columns){val row=LinearLayout(this);for(j in i until minOf(i+columns,items.size)){val tint=colors[j];val card=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(10),dp(10),dp(9));background=bg((tint and 0x00ffffff) or 0x33000000,0xff141619.toInt());setOnClickListener{animateTap(it,items[j].second)};contentDescription=items[j].first};val top=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};val sym=symbol(j,tint).apply{background=bg((tint and 0x00ffffff) or 0x44000000,0xff303438.toInt(),10,tint)};top.addView(sym,LinearLayout.LayoutParams(dp(48),dp(48)));top.addView(View(this),LinearLayout.LayoutParams(0,1,1f));top.addView(label("›",26f,tint,true),LinearLayout.LayoutParams(dp(20),-2));card.addView(top);card.addView(View(this),LinearLayout.LayoutParams(1,0,1f));card.addView(label(items[j].first.substringBefore(" /"),15f,Color.WHITE,true));card.addView(label(subs[j],11f,0xffb9bcc1.toInt()));row.addView(card,LinearLayout.LayoutParams(0,dp(132),1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))})};cards.addView(row)}
+              body.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));val bar=LinearLayout(this);val quick=listOf<Pair<String,()->Unit>>("Ev" to {nav("Ev")},"Yakıt" to {search("akaryakıt")},"Park" to {search("otopark")},"Şarj" to {search("şarj istasyonu")},"Mola" to {search("kafe")});quick.forEachIndexed{i,q->bar.addView(iconButton(listOf(10,12,13,14,15)[i],gold,q.first,q.second),LinearLayout.LayoutParams(0,dp(52),1f).apply{setMargins(dp(2),dp(5),dp(2),dp(5))})};body.addView(bar);body.addView(label("Ana ekran",19f,Color.WHITE,true).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),0,0,0);background=bg(0xff292c30.toInt(),0xff15171a.toInt(),22)},LinearLayout.LayoutParams(-1,dp(40)));setContentView(root)
+            }
+            override fun onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy()}
+          }''')
+          put(k+'TvCatalogActivity.kt',r'''package com.androleve.auto
+          import android.app.*
+          import android.os.*
+          import android.content.*
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
+          import android.widget.*
+          import android.view.*
+          import android.text.*
+          import org.json.JSONArray
+          import java.net.URL
+          class TvCatalogActivity:Activity(){
+           data class Station(val name:String,val url:String,val group:String,val logo:String="",val radio:Boolean=false)
+           private val gold=0xffffbf55.toInt()
+           private val prefs by lazy {getSharedPreferences("catalog",0)}
+           private lateinit var list:LinearLayout
+           private lateinit var title:TextView
+           private var page=0
+           private var group=""
+           private var stations=listOf<Station>()
+           private var radios=listOf<Station>()
+           private var query=""
+           private var loading=false
+           private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
+           private fun bg()=GradientDrawable().apply{setColor(0xff191b1e.toInt());cornerRadius=dp(18).toFloat();setStroke(dp(1),0xff303438.toInt())}
+           private fun text(s:String,n:Float)=TextView(this).apply{text=s;textSize=n;setTextColor(Color.WHITE)}
+           private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;setTextColor(gold);setOnClickListener{action()}}
+           override fun onCreate(b:Bundle?){super.onCreate(b);val root=LinearLayout(this).apply{orientation=0;setBackgroundColor(0xff101114.toInt())};val rail=LinearLayout(this).apply{orientation=1;setBackgroundColor(0xff363b3e.toInt())};root.addView(rail,LinearLayout.LayoutParams(dp(64),-1));rail.addView(button("⌂"){finish()});rail.addView(button("▣"){page=0;render()});rail.addView(button("♫"){page=2;render()});val body=LinearLayout(this).apply{orientation=1;setPadding(dp(8),dp(8),dp(8),dp(4))};root.addView(body,LinearLayout.LayoutParams(0,-1,1f));val scroll=ScrollView(this);list=LinearLayout(this).apply{orientation=1};scroll.addView(list);body.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));val bar=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL};bar.addView(button("‹"){back()});title=text("TV",18f);bar.addView(title,LinearLayout.LayoutParams(0,-2,1f));bar.addView(button("⌕"){ask("Kanal ara",query){query=it;render()}});bar.addView(button("+"){add()});bar.addView(button("↻"){load()});body.addView(bar);setContentView(root);if(intent.getBooleanExtra("radio",false))page=2;load()}
+           private fun ask(t:String,v:String="",done:(String)->Unit){val e=EditText(this).apply{setText(v)};AlertDialog.Builder(this).setTitle(t).setView(e).setPositiveButton("Tamam"){_,_->done(e.text.toString().trim())}.setNegativeButton("İptal",null).show()}
+           private fun row(name:String,sub:String,icon:String,logo:String="",action:()->Unit){val r=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;background=bg();setPadding(dp(12),dp(12),dp(12),dp(12));setOnClickListener{action()}};val logoBox=FrameLayout(this);val fallback=text(icon,25f).apply{setTextColor(gold);gravity=Gravity.CENTER};logoBox.addView(fallback,FrameLayout.LayoutParams(-1,-1));if(logo.startsWith("https://",true)){val image=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="$name logosu"};logoBox.addView(image,FrameLayout.LayoutParams(-1,-1));fallback.visibility=View.GONE;com.bumptech.glide.Glide.with(this).load(logo).override(dp(120),dp(80)).fitCenter().placeholder(android.R.drawable.ic_media_play).error(android.R.drawable.ic_media_play).into(image)};r.addView(logoBox,LinearLayout.LayoutParams(dp(64),dp(48)).apply{rightMargin=dp(10)});val col=LinearLayout(this).apply{orientation=1};col.addView(text(name,18f).apply{setTypeface(null,android.graphics.Typeface.BOLD)});col.addView(text(sub,12f).apply{setTextColor(0xffaaaaaa.toInt())});r.addView(col,LinearLayout.LayoutParams(0,-2,1f));r.addView(text("›",24f));list.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})}
+           private fun render(){list.removeAllViews();title.text=when(page){1->"Türkiye kanalları";2->"Türk radyoları";3->group;4->"Tüm kanallar";else->"TV"};if(page==0){row("Türkiye kanalları", "Gruplar: ${stations.map{it.group}.distinct().size} · ${stations.size} kanal","▣"){page=1;render()};row("Türk radyoları","Kanallar: ${radios.size}","♫"){page=2;render()}}else if(page==1 && query.isBlank()){row("Tüm kanallar","${stations.size} kanal","▣"){group="";page=4;render()};stations.groupBy{it.group}.toSortedMap().forEach{(g,v)->row(g,"${v.size} kanal","▣"){group=g;page=3;render()}}}else{val items=if(page==2)radios else if(page==3)stations.filter{it.group==group} else stations;items.filter{it.name.contains(query,true)}.forEach{st->row(st.name,st.group,if(st.radio)"♫" else "▶",st.logo){play(st)}}};if(loading)list.addView(text("Listeler güncelleniyor…",14f))}
+           private fun back(){query="";when(page){0->finish();3,4->page=1;else->page=0};render()}
+           override fun onBackPressed(){back()}
+           private fun fetch(u:String):String=URL(u).openConnection().apply{connectTimeout=12000;readTimeout=20000}.getInputStream().bufferedReader().use{it.readText()}
+           private fun parse(s:String):List<Station>{var name="";var group="Diğer";var logo="";val out=mutableListOf<Station>();for(raw in s.lineSequence()){val l=raw.trim();if(l.startsWith("#EXTINF")){name=l.substringAfterLast(',').trim();logo=l.substringAfter("tvg-logo=", "").substringAfter('"', "").substringBefore('"');group=l.substringAfter("group-title=", "").substringAfter('"', "").substringBefore('"').ifBlank{"Diğer"}}else if(l.startsWith("https://")&&name.isNotBlank()){out.add(Station(name,l,group,logo));name=""}};return out}
+           private fun load(){if(loading)return;loading=true;render();Thread{val tv=runCatching{fetch("https://iptv-org.github.io/iptv/countries/tr.m3u").also{prefs.edit().putString("tv",it).apply()}}.getOrElse{prefs.getString("tv","").orEmpty()};val rr=runCatching{fetch("https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/TR?hidebroken=true&limit=1000").also{prefs.edit().putString("radio",it).apply()}}.getOrElse{prefs.getString("radio","[]").orEmpty()};val rs=runCatching{val a=JSONArray(rr);(0 until a.length()).mapNotNull{i->val o=a.getJSONObject(i);val u=o.optString("url_resolved");if(u.startsWith("https://"))Station(o.optString("name"),u,"Radyo",o.optString("favicon"),radio=true)else null}}.getOrDefault(emptyList());val ts=parse(tv)+parse(prefs.getString("custom","").orEmpty());runOnUiThread{if(!isFinishing&&!isDestroyed){stations=ts.distinctBy{it.url}.sortedBy{it.name.lowercase(java.util.Locale("tr"))};radios=rs.distinctBy{it.url}.sortedBy{it.name.lowercase(java.util.Locale("tr"))};loading=false;render();if(stations.isEmpty())Toast.makeText(this,"TV listesi alınamadı. + ile liste ekleyin.",Toast.LENGTH_LONG).show()}}}.start()}
+           private fun add(){ask("HTTPS M3U liste adresi"){u->if(!u.startsWith("https://"))return@ask;Thread{runCatching{fetch(u)}.onSuccess{v->if(parse(v).isNotEmpty()){prefs.edit().putString("custom",prefs.getString("custom","").orEmpty()+"\n"+v).apply();runOnUiThread{load()}}else runOnUiThread{play(Station("Özel yayın",u,"Diğer"))}}.onFailure{runOnUiThread{Toast.makeText(this,"Liste açılamadı",Toast.LENGTH_LONG).show()}}}.start()}}
+           private fun play(s:Station){if(s.radio)startService(Intent(this,AndroLevoMediaService::class.java).putExtra("url",s.url))else startActivity(Intent(this,VideoPlayerActivity::class.java).putExtra("url",s.url).putStringArrayListExtra("queue",ArrayList(stations.filter{page!=3 || it.group==group}.map{it.url}.take(1500))))}
+          }''')
+          put(k+'VideoPlayerActivity.kt','''package com.androleve.auto
+          import android.app.Activity
+          import android.os.Bundle
+          import androidx.media3.common.MediaItem
+          import androidx.media3.exoplayer.ExoPlayer
+          import androidx.media3.ui.PlayerView
+          class VideoPlayerActivity:Activity(){private var player:ExoPlayer?=null
+          private var x=0f;private var y=0f
+          override fun onCreate(b:Bundle?){super.onCreate(b);val view=PlayerView(this);setContentView(view);val url=intent.getStringExtra("url").orEmpty();val queue=intent.getStringArrayListExtra("queue").orEmpty();val urls=if(url in queue)queue else listOf(url);player=ExoPlayer.Builder(this).build().also{view.player=it;it.setMediaItems(urls.map{u->MediaItem.fromUri(u)},urls.indexOf(url).coerceAtLeast(0),0L);it.prepare();it.play()}}
+          override fun dispatchTouchEvent(e:android.view.MotionEvent):Boolean{when(e.actionMasked){android.view.MotionEvent.ACTION_DOWN->{x=e.x;y=e.y};android.view.MotionEvent.ACTION_UP->{val dx=e.x-x;val dy=e.y-y;if(kotlin.math.abs(dx)>100*resources.displayMetrics.density && kotlin.math.abs(dx)>2*kotlin.math.abs(dy)){player?.let{p->val n=p.mediaItemCount;if(n>1){p.seekToDefaultPosition((p.currentMediaItemIndex+(if(dx<0)1 else n-1))%n);p.prepare();p.play()}};val cancel=android.view.MotionEvent.obtain(e);cancel.action=android.view.MotionEvent.ACTION_CANCEL;super.dispatchTouchEvent(cancel);cancel.recycle();return true}}};return super.dispatchTouchEvent(e)}
+          override fun onStop(){player?.pause();super.onStop()};override fun onDestroy(){player?.release();super.onDestroy()}}''')
+          put(k+'WebMediaActivity.kt','''package com.androleve.auto
+          import android.app.Activity
+          import android.os.Bundle
+          import android.webkit.*
+          class WebMediaActivity:Activity(){private lateinit var web:WebView
+          override fun onCreate(b:Bundle?){super.onCreate(b);web=WebView(this);setContentView(web);web.settings.javaScriptEnabled=true;web.settings.domStorageEnabled=true;web.settings.allowFileAccess=false;web.settings.allowContentAccess=false;web.webViewClient=WebViewClient();val url=intent.getStringExtra("url").orEmpty();if(url.startsWith("https://"))web.loadUrl(url)}
+          override fun onDestroy(){web.destroy();super.onDestroy()}}''')
+          put(k+'AndroLevoMediaService.kt','''package com.androleve.auto
+          import android.app.*
+          import android.content.Intent
+          import android.os.Bundle
+          import android.support.v4.media.*
+          import android.support.v4.media.session.*
+          import androidx.media.MediaBrowserServiceCompat
+          import androidx.media3.common.*
+          import androidx.media3.exoplayer.ExoPlayer
+          class AndroLevoMediaService:MediaBrowserServiceCompat(){
+          private lateinit var session:MediaSessionCompat;private lateinit var player:ExoPlayer
+          private val station="https://icecast.radiofrance.fr/fip-hifi.aac"
+          override fun onCreate(){super.onCreate();player=ExoPlayer.Builder(this).build();player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);session=MediaSessionCompat(this,"AndroLevo");session.setCallback(object:MediaSessionCompat.Callback(){override fun onPlay(){if(player.mediaItemCount==0)play(station)else{foreground();player.play();state(true)}};override fun onPause(){player.pause();state(false)};override fun onStop(){player.stop();state(false);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()};override fun onPlayFromMediaId(id:String?,extras:Bundle?){if(id=="radio")play(station)}});session.isActive=true;sessionToken=session.sessionToken;state(false)}
+          private fun state(playing:Boolean){session.setPlaybackState(PlaybackStateCompat.Builder().setActions(PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID).setState(if(playing)PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,0,if(playing)1f else 0f).build())}
+          private fun foreground(){val nm=getSystemService(NotificationManager::class.java);nm.createNotificationChannel(NotificationChannel("media","Medya",NotificationManager.IMPORTANCE_LOW));startForeground(1,Notification.Builder(this,"media").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Andro Levo Radyo").setOngoing(true).build())}
+          private fun play(url:String){if(!url.startsWith("https://"))return;foreground();player.setMediaItem(MediaItem.fromUri(url));player.prepare();player.play();session.setMetadata(MediaMetadataCompat.Builder().putString(MediaMetadataCompat.METADATA_KEY_TITLE,"İnternet Radyosu").build());state(true)}
+          override fun onStartCommand(i:Intent?,f:Int,s:Int):Int{i?.getStringExtra("url")?.let{play(it)};return START_NOT_STICKY}
+          override fun onGetRoot(p:String,u:Int,h:Bundle?)=BrowserRoot("root",null)
+          override fun onLoadChildren(id:String,r:Result<MutableList<MediaBrowserCompat.MediaItem>>){r.sendResult(if(id=="root") mutableListOf(MediaBrowserCompat.MediaItem(MediaDescriptionCompat.Builder().setMediaId("radio").setTitle("FIP Radyo").build(),MediaBrowserCompat.MediaItem.FLAG_PLAYABLE))else mutableListOf())}
+          override fun onDestroy(){player.release();session.release();super.onDestroy()}}
+          ''')
+          put('app/src/test/java/com/androleve/auto/M3uParserTest.kt','''package com.androleve.auto
+          import org.junit.Test
+          import org.junit.Assert.*
+          class M3uParserTest {@Test fun parses(){assertEquals(listOf(Channel("Test","https://example.org/live")),M3uParser.parse("#EXTM3U\\n#EXTINF:-1,Test\\nhttps://example.org/live"))};@Test fun empty(){assertTrue(M3uParser.parse("#EXTM3U").isEmpty())}}''')
+          import xml.etree.ElementTree as ET
+          for p in Path('app').rglob('*.xml'): ET.parse(p)
+          PY
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-34 build-tools;34.0.0
+      - name: SDK and wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          fi
+          test -x "$SDKMANAGER"
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
+          test -x "$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          gradle wrapper --gradle-version 8.7
+          chmod +x gradlew
+      - name: Tests and build
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROLEVO_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROLEVO_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROLEVO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROLEVO_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          else
+            STORE_PASSWORD=$(openssl rand -hex 24)
+            KEY_PASSWORD="$STORE_PASSWORD"
+            KEY_ALIAS=androlevo
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Andro Levo Test'
+            echo '::warning::Temporary signing key; configure secrets for upgradeable releases.'
+          fi
+          export STORE_PASSWORD KEY_PASSWORD
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/AndroLevo-Ultra-release-signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --verbose dist/AndroLevo-Ultra-release-signed.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AndroLevo-Ultra-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AndroLevo-APKs
+          path: dist/*.apk
